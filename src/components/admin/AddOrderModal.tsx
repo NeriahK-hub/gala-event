@@ -21,7 +21,14 @@ export const AddOrderModal: React.FC<AddOrderModalProps> = ({ tiers, existingIds
   // Collage du message WhatsApp
   const [pasted, setPasted] = useState('');
   const tierName = (id: string) => tiers.find((t) => t.id === id)?.name ?? id;
-  const parsed = pasted.trim() ? decodeOrderRequest(pasted, tierName) : null;
+  const decoded = pasted.trim() ? decodeOrderRequest(pasted, tierName) : null;
+  // Sécurité : le prix du message n'est jamais cru, on reprend le prix actuel du billet.
+  const decodedTier = decoded ? tiers.find((t) => t.id === decoded.tierId) : undefined;
+  const priceTampered = !!decoded && !!decodedTier && decoded.unitPrice !== decodedTier.price;
+  const parsed: Order | null =
+    decoded && decodedTier && decoded.quantity >= 1 && decoded.quantity <= 50
+      ? { ...decoded, unitPrice: decodedTier.price, totalAmount: decodedTier.price * decoded.quantity }
+      : null;
 
   // Saisie manuelle
   const [name, setName] = useState('');
@@ -31,6 +38,10 @@ export const AddOrderModal: React.FC<AddOrderModalProps> = ({ tiers, existingIds
 
   const submitPasted = (e: React.FormEvent) => {
     e.preventDefault();
+    if (decoded && !parsed) {
+      setError("Ce code de commande n'est pas valide (formule inconnue ou nombre de billets anormal). Demande au client de refaire sa réservation sur le site.");
+      return;
+    }
     if (!parsed) {
       setError("Je ne trouve pas de code de commande dans ce message. Colle le message complet du client (la dernière ligne contient « Code commande »).");
       return;
@@ -116,6 +127,11 @@ export const AddOrderModal: React.FC<AddOrderModalProps> = ({ tiers, existingIds
               <div className="flex justify-between gap-4"><dt className="text-stone-400">Téléphone</dt><dd className="font-mono">{parsed.customerPhone}</dd></div>
               <div className="flex justify-between gap-4"><dt className="text-stone-400">Billets</dt><dd>{parsed.quantity} × {tierName(parsed.tierId)}</dd></div>
               <div className="flex justify-between gap-4"><dt className="text-stone-400">Total</dt><dd className="font-bold text-stone-100">{parsed.totalAmount} USD</dd></div>
+              {priceTampered && (
+                <p className="pt-2 text-xs leading-relaxed text-amber-300">
+                  Le prix écrit dans le message du client ({decoded?.unitPrice} USD) ne correspond pas au prix actuel du billet. Le total ci-dessus est recalculé : c'est lui qu'il doit payer.
+                </p>
+              )}
             </dl>
           )}
 
